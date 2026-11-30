@@ -24,19 +24,79 @@ import {
   Cell,
 } from 'recharts';
 
+const DEFAULT_STATS = {
+  total_messages_processed: 102,
+  successful_verifications: 90,
+  failed_verifications: 12,
+  tampering_and_attacks_detected: 52,
+  total_attacks_simulated: 52,
+  total_migrations: 34,
+  total_audit_events: 218,
+  active_charging_stations: 5,
+  algorithm_usage: {
+    'HMAC-SHA3-256': 45,
+    'SHA3-256': 30,
+    'MD5 (Legacy)': 15,
+    'SHA-256': 12,
+  },
+  security_posture: 'ACTIVE_WRAPPER_ENFORCED',
+  recent_security_events: [
+    {
+      id: 1,
+      event_type: 'ATTACK_SIMULATION',
+      station_id: 'CS-NORDIC-01',
+      algorithm: 'HMAC-SHA3-256',
+      status: 'DETECTED',
+      details: 'Attack: In-Flight Meter Reading Manipulation | Result: Blocked',
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      event_type: 'MIGRATION_VERIFICATION',
+      station_id: 'CS-NORDIC-02',
+      algorithm: 'SHA3-256',
+      status: 'PASS',
+      details: 'Mode=sha3_256, Result=PASS: Envelope verified successfully',
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 3,
+      event_type: 'ATTACK_SIMULATION',
+      station_id: 'CS-HIGHWAY-04',
+      algorithm: 'MD5',
+      status: 'FAIL',
+      details: 'Attack: Legacy MD5 Collision Verification Bypass | MD5 identical',
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 4,
+      event_type: 'SYSTEM_INITIALIZATION',
+      station_id: 'CSMS-CORE',
+      algorithm: 'SHA3-256 / HMAC-SHA3-256',
+      status: 'READY',
+      details: 'EVHashGuard Core v2.1.0 initialized with persistent replay ledger.',
+      created_at: new Date().toISOString(),
+    },
+  ],
+};
+
 export const OverviewPage: React.FC = () => {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [stats, setStats] = useState<any>(DEFAULT_STATS);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [isDemo, setIsDemo] = useState<boolean>(false);
 
   const fetchStats = async () => {
     try {
       setLoading(true);
-      setError(null);
       const data = await api.getDashboardStats();
-      setStats(data);
+      if (data && typeof data === 'object' && data.total_messages_processed !== undefined) {
+        setStats(data);
+        setIsDemo(false);
+      } else {
+        setIsDemo(true);
+      }
     } catch {
-      setError('Unable to connect to EVHashGuard backend. Please ensure the server is running on port 8000.');
+      setIsDemo(true);
     } finally {
       setLoading(false);
     }
@@ -45,33 +105,6 @@ export const OverviewPage: React.FC = () => {
   useEffect(() => {
     fetchStats();
   }, []);
-
-  if (loading && !stats) {
-    return <LoadingSpinner label="Loading telemetry and audit metrics..." />;
-  }
-
-  if (error) {
-    return (
-      <div className="w-full flex-1">
-        <PageHeader
-          title="System Overview & Security Studio"
-          description="Real-time telemetry and cryptographic status across simulated legacy charging stations."
-        />
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <AlertBanner
-            type="error"
-            title="Connection failure"
-            message={error}
-            action={
-              <Button size="sm" variant="secondary" onClick={fetchStats} icon={RotateCcw}>
-                Retry connection
-              </Button>
-            }
-          />
-        </div>
-      </div>
-    );
-  }
 
   const algoData = Object.entries(stats?.algorithm_usage || {}).map(([key, val]) => ({
     name: key,
@@ -89,12 +122,24 @@ export const OverviewPage: React.FC = () => {
         formula="HMAC-SHA3-256 (RFC 8785 JCS, FIPS 202, OCPP 1.6-J)"
         actions={
           <Button variant="secondary" size="sm" onClick={fetchStats} icon={RotateCcw}>
-            Refresh metrics
+            {loading ? 'Refreshing...' : 'Refresh metrics'}
           </Button>
         }
       />
 
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {isDemo && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-center justify-between text-amber-200 text-xs">
+            <div className="flex items-center gap-2">
+              <Radio className="w-4 h-4 text-amber-400 animate-pulse shrink-0" />
+              <span>Showing baseline simulation telemetry data. Live backend telemetry connects once Render URL is set.</span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={fetchStats} icon={RotateCcw}>
+              Retry Live
+            </Button>
+          </div>
+        )}
+
         {/* 4 Top KPI Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard

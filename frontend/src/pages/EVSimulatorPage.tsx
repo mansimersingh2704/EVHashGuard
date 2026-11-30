@@ -8,9 +8,17 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { AlertBanner } from '../components/AlertBanner';
 import { Play, Cpu, ShieldAlert } from 'lucide-react';
 
+const DEFAULT_STATIONS = [
+  { station_id: 'CS-NORDIC-01', vendor: 'ABB', model: 'Terra 54', firmware_version: 'v1.4.2', location: 'Oslo Gateway E18' },
+  { station_id: 'CS-NORDIC-02', vendor: 'Schneider', model: 'EVlink City', firmware_version: 'v2.1.0', location: 'Bergen Harbour Terminal' },
+  { station_id: 'CS-METRO-03', vendor: 'Alfen', model: 'Eve Single Pro', firmware_version: 'v3.0.1', location: 'Stockholm Central Hub' },
+  { station_id: 'CS-HIGHWAY-04', vendor: 'Tritium', model: 'Veefil-RT 50kW', firmware_version: 'v1.8.9', location: 'E4 Nyköping Station' },
+  { station_id: 'CS-DEPOT-05', vendor: 'Kempower', model: 'C-Series Satellite', firmware_version: 'v4.0.0', location: 'Gothenburg Transit Depot' },
+];
+
 export const EVSimulatorPage: React.FC = () => {
-  const [stations, setStations] = useState<any[]>([]);
-  const [selectedStation, setSelectedStation] = useState<string>('CS-NORDIC-001');
+  const [stations, setStations] = useState<any[]>(DEFAULT_STATIONS);
+  const [selectedStation, setSelectedStation] = useState<string>('CS-NORDIC-01');
   const [messageType, setMessageType] = useState<string>('BootNotification');
   const [generatedData, setGeneratedData] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -31,10 +39,12 @@ export const EVSimulatorPage: React.FC = () => {
     const loadStations = async () => {
       try {
         const data = await api.getStations();
-        setStations(data);
-        if (data.length > 0) setSelectedStation(data[0].station_id);
+        if (Array.isArray(data) && data.length > 0) {
+          setStations(data);
+          setSelectedStation(data[0].station_id);
+        }
       } catch {
-        setError('Failed to load simulated charging stations.');
+        // Retain pre-seeded stations
       }
     };
     loadStations();
