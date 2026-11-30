@@ -58,35 +58,38 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure database schema and indexes exist
-    await create_tables()
+    # Ensure database schema and indexes exist (safe initialization)
+    try:
+        await create_tables()
 
-    # Seed baseline charging stations if database is fresh
-    async with async_session_maker() as session:
-        result = await session.execute(select(func.count()).select_from(ChargingStation))
-        count = result.scalar() or 0
-        if count == 0:
-            for st in CHARGING_STATIONS:
+        # Seed baseline charging stations if database is fresh
+        async with async_session_maker() as session:
+            result = await session.execute(select(func.count()).select_from(ChargingStation))
+            count = result.scalar() or 0
+            if count == 0:
+                for st in CHARGING_STATIONS:
+                    session.add(
+                        ChargingStation(
+                            station_id=st["station_id"],
+                            vendor=st["vendor"],
+                            model=st["model"],
+                            firmware_version=st["firmware_version"],
+                            location=st["location"],
+                        )
+                    )
+                # Add initial system startup audit record
                 session.add(
-                    ChargingStation(
-                        station_id=st["station_id"],
-                        vendor=st["vendor"],
-                        model=st["model"],
-                        firmware_version=st["firmware_version"],
-                        location=st["location"],
+                    SecurityAuditLog(
+                        event_type="SYSTEM_INITIALIZATION",
+                        station_id="CS-SYSTEM-CORE",
+                        algorithm="SHA3-256 / HMAC-SHA3-256",
+                        status="READY",
+                        details=f"EVHashGuard Core v{settings.APP_VERSION} initialized with persistent replay ledger.",
                     )
                 )
-            # Add initial system startup audit record
-            session.add(
-                SecurityAuditLog(
-                    event_type="SYSTEM_INITIALIZATION",
-                    station_id="CS-SYSTEM-CORE",
-                    algorithm="SHA3-256 / HMAC-SHA3-256",
-                    status="READY",
-                    details=f"EVHashGuard Core v{settings.APP_VERSION} initialized with persistent replay ledger.",
-                )
-            )
-            await session.commit()
+                await session.commit()
+    except Exception as e:
+        logger.warning(f"Database initialization deferred or limited on startup: {e}")
     yield
 
 
@@ -124,18 +127,24 @@ async def global_exception_handler(request: Request, exc: Exception):
         },
     )
 
-# Mount all core API routers under /api
-app.include_router(hash_routes.router, prefix="/api")
-app.include_router(collision_routes.router, prefix="/api")
-app.include_router(ev_routes.router, prefix="/api")
-app.include_router(legacy_routes.router, prefix="/api")
-app.include_router(migration_routes.router, prefix="/api")
-app.include_router(attack_routes.router, prefix="/api")
-app.include_router(risk_routes.router, prefix="/api")
-app.include_router(dashboard_routes.router, prefix="/api")
-app.include_router(audit_routes.router, prefix="/api")
+# Mount all core API routers under /api and root fallback
+_ROUTERS = [
+    hash_routes.router,
+    collision_routes.router,
+    ev_routes.router,
+    legacy_routes.router,
+    migration_routes.router,
+    attack_routes.router,
+    risk_routes.router,
+    dashboard_routes.router,
+    audit_routes.router,
+]
+for r in _ROUTERS:
+    app.include_router(r, prefix="/api")
+    app.include_router(r)
 
 
+@app.get("/health")
 @app.get("/api/health")
 async def health_check():
     """System health check and cryptographic capabilities endpoint."""

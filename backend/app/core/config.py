@@ -13,8 +13,18 @@ class Settings:
     APP_VERSION: str = "2.1.0"
     
     # Database URL - default to persistent local file, /tmp on Vercel serverless, or Docker data volume
-    _DEFAULT_DB: str = "sqlite+aiosqlite:////tmp/evhashguard.db" if os.getenv("VERCEL") else "sqlite+aiosqlite:///./evhashguard.db"
-    DB_URL: str = os.getenv("DATABASE_URL", _DEFAULT_DB)
+    @staticmethod
+    def _get_default_db():
+        if (
+            os.getenv("VERCEL")
+            or os.getenv("VERCEL_ENV")
+            or os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+            or not os.access(".", os.W_OK)
+        ):
+            return "sqlite+aiosqlite:////tmp/evhashguard.db"
+        return "sqlite+aiosqlite:///./evhashguard.db"
+
+    DB_URL: str = os.getenv("DATABASE_URL", _get_default_db.__func__())
     
     # Freshness window for replay protection (seconds)
     REPLAY_WINDOW_SECONDS: int = int(os.getenv("REPLAY_WINDOW_SECONDS", "300"))
