@@ -1,10 +1,10 @@
 import axios from 'axios';
 
-// When deployed, API requests hit Render (configured via VITE_API_URL in Vercel)
+// When deployed, API requests hit Render backend
 export const API_URL = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace(/\/+$/, '')
   : import.meta.env.PROD
-  ? ''
+  ? 'https://evhashguard-backend.onrender.com'
   : 'http://localhost:8000';
 
 const client = axios.create({
