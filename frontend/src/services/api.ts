@@ -1,14 +1,14 @@
 import axios from 'axios';
 
-const rawApiUrl = import.meta.env.VITE_API_URL;
-const API_BASE_URL = rawApiUrl
-  ? rawApiUrl.replace(/\/+$/, '')
+// When deployed, API requests hit Render (configured via VITE_API_URL in Vercel)
+export const API_URL = import.meta.env.VITE_API_URL
+  ? import.meta.env.VITE_API_URL.replace(/\/+$/, '')
   : import.meta.env.PROD
   ? ''
   : 'http://localhost:8000';
 
 const client = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },

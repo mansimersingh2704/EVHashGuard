@@ -3,6 +3,7 @@ import { PageHeader } from '../components/PageHeader';
 import { Card } from '../components/Card';
 import { CodeBlock } from '../components/CodeBlock';
 import { ExternalLink, ShieldCheck, Layers, Code, Terminal, BookOpen, AlertCircle } from 'lucide-react';
+import { API_URL } from '../services/api';
 
 export const DocumentationPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('overview');
@@ -24,7 +25,7 @@ export const DocumentationPage: React.FC = () => {
         formula="RFC 8785 (JCS) + FIPS 202 (SHA-3) + FIPS 198-1 (HMAC)"
         actions={
           <a
-            href="http://localhost:8000/docs"
+            href={`${API_URL || ''}/docs`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-midnight-950 border border-slate-700 text-white hover:border-amber-500/60 transition-colors shadow-sm"
