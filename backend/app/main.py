@@ -102,10 +102,11 @@ app = FastAPI(
 # 1. Request Size Limitation
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_BYTES)
 
-# 2. Strict CORS Configuration (No wildcard with credentials)
+# 2. Strict CORS Configuration (Explicit origins + Vercel preview/production domains)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Requested-With", "Accept"],

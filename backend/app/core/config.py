@@ -12,8 +12,9 @@ class Settings:
     APP_TITLE: str = "EVHashGuard CSMS Cryptographic Wrapper"
     APP_VERSION: str = "2.1.0"
     
-    # Database URL - default to persistent local file or Docker data volume
-    DB_URL: str = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./evhashguard.db")
+    # Database URL - default to persistent local file, /tmp on Vercel serverless, or Docker data volume
+    _DEFAULT_DB: str = "sqlite+aiosqlite:////tmp/evhashguard.db" if os.getenv("VERCEL") else "sqlite+aiosqlite:///./evhashguard.db"
+    DB_URL: str = os.getenv("DATABASE_URL", _DEFAULT_DB)
     
     # Freshness window for replay protection (seconds)
     REPLAY_WINDOW_SECONDS: int = int(os.getenv("REPLAY_WINDOW_SECONDS", "300"))

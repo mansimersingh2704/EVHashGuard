@@ -9,6 +9,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.5+-3178c6.svg)](https://www.typescriptlang.org/)
 [![NIST FIPS 202](https://img.shields.io/badge/NIST-FIPS_202_(SHA3)-green.svg)](https://csrc.nist.gov/publications/detail/fips/202/final)
 [![RFC 8785](https://img.shields.io/badge/RFC-8785_(JCS)-blueviolet.svg)](https://www.rfc-editor.org/rfc/rfc8785)
+[![Deploy with Vercel](https://img.shields.io/badge/Vercel-Deployed-black?logo=vercel)](https://vercel.com)
 [![Tests Passing](https://img.shields.io/badge/pytest-66%20passed-brightgreen.svg)]()
 
 ---
@@ -195,6 +196,19 @@ docker-compose up --build
 ```
 - Frontend UI: `http://localhost:5173`
 - Backend API: `http://localhost:8000/docs`
+
+---
+
+### Option C: Vercel Cloud Deployment
+
+EVHashGuard is pre-configured for one-click deployment on [Vercel](https://vercel.com):
+
+1. **Import Repository**: In Vercel Dashboard, import `https://github.com/mansimersingh2704/EVHashGuard`.
+2. **Build Settings**: Vercel automatically detects `vercel.json` (Vite static build + Python Serverless Runtime).
+3. **Deploy**: Click **Deploy**.
+4. Both the React SPA dashboard and the FastAPI REST endpoints deploy automatically!
+
+*For detailed instructions and decoupled architecture setup, see [docs/deployment_vercel.md](docs/deployment_vercel.md).*
 
 ---
 
