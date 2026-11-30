@@ -1,246 +1,256 @@
 import React, { useState } from 'react';
 import { api } from '../services/api';
+import { PageHeader } from '../components/PageHeader';
+import { Card } from '../components/Card';
+import { Button } from '../components/Button';
 import { StatusBadge } from '../components/StatusBadge';
+import { DigestText } from '../components/DigestText';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { AlertBanner } from '../components/AlertBanner';
-import { Zap, Play, FileCode, CheckCircle2, XCircle, RotateCcw } from 'lucide-react';
+import { Play, Zap, ShieldCheck, XCircle } from 'lucide-react';
 
 export const CollisionPage: React.FC = () => {
-  const [input1Hex, setInput1Hex] = useState<string>('');
-  const [input2Hex, setInput2Hex] = useState<string>('');
+  const defaultVector1 =
+    '4dc983e9b11e6435ff5a060d40e34c979737fa1086be52dc20067a68e8ef4943fcf30f576a08696ff106295326ccb236173a116f12dd3ff985d1e4c77cd5749f';
+  const defaultVector2 =
+    '4dc983e9b11e6435ff5a060d40e34c979737fa1086be52dc20067a68e8ef4943fcf30f576a08696ff106295326ccb236173a116f12dd3ff985d1e4c77cd5749f';
+
+  const [input1, setInput1] = useState<string>(defaultVector1);
+  const [input2, setInput2] = useState<string>(
+    '4dc983e9b11e6435ff5a060d40e34c979737fa1086be52dc20067a68e8ef4943fcf30f576a08696ff106295326ccb236173a116f12dd3ff985d1e4c77cd5749f'
+  );
+
+  const [activePreset, setActivePreset] = useState<'standard' | 'ev_ocpp'>('standard');
   const [result, setResult] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleLoadKnownVectors = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.verifyCollision();
-      setInput1Hex(data.input1_hex);
-      setInput2Hex(data.input2_hex);
-      setResult(data);
-    } catch (err: any) {
-      setError('Failed to fetch verified collision vectors.');
-    } finally {
-      setLoading(false);
+  const handleLoadVector = (vectorType: 'standard' | 'ev_ocpp') => {
+    setActivePreset(vectorType);
+    if (vectorType === 'standard') {
+      setInput1('4dc983e9b11e6435ff5a060d40e34c979737fa1086be52dc20067a68e8ef4943fcf30f576a08696ff106295326ccb236173a116f12dd3ff985d1e4c77cd5749f');
+      setInput2('4dc983e9b11e6435ff5a060d40e34c979737fa1086be52dc20067a68e8ef4943fcf30f576a08696ff106295326ccb236173a116f12dd3ff985d1e4c77cd5749f');
+    } else {
+      setInput1('d131dd02c5e6eec4693d9a0698aff95c2fcab58712467eab4004583eb8fb7f8955ad340609f4b30283e488832571415a085125e8f7cdc99fd91dbdf280373c5b');
+      setInput2('d131dd02c5e6eec4693d9a0698aff95c2fcab50712467eab4004583eb8fb7f8955ad340609f4b30283e4888325f1415a085125e8f7cdc99fd91dbd7280373c5b');
     }
   };
 
-  const handleVerifyCustom = async () => {
-    if (!input1Hex.trim() || !input2Hex.trim()) {
-      setError('Please provide two hexadecimal inputs, or click "Load Verified Collision Vector"');
-      return;
-    }
+  const handleVerify = async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.verifyCollision(input1Hex.trim(), input2Hex.trim());
+      const data = await api.verifyCollision(input1, input2);
       setResult(data);
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Verification failed. Ensure valid hexadecimal bytes.');
+    } catch {
+      setError('Failed to execute collision test. Ensure hex strings are valid.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleClear = () => {
-    setInput1Hex('');
-    setInput2Hex('');
-    setResult(null);
-    setError(null);
   };
 
   return (
-    <div className="space-y-6">
-      {/* Intro Header */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 shadow-lg">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-950/80 border border-rose-800/60 text-rose-400 text-xs font-mono mb-2">
-              <Zap className="w-3.5 h-3.5 text-rose-400" />
-              Differential Cryptanalysis Lab
-            </div>
-            <h3 className="text-xl font-bold text-white tracking-tight">
-              MD5 Collision Demonstration
-            </h3>
-            <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-              Demonstrates practical collision vulnerability in MD5 using mathematically verified test vectors
-              from differential path research (Marc Stevens / Wang & Yu).
-            </p>
-          </div>
-
+    <div className="w-full flex-1">
+      <PageHeader
+        title="MD5 Collision Demonstration Studio"
+        description="Verify identical MD5 hash collisions generated from distinct differential message blocks, contrasted with SHA3-256 immunity."
+        formula="MD5(m₁) = MD5(m₂)  where  m₁ ≠ m₂"
+        actions={
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleLoadKnownVectors}
-              disabled={loading}
-              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-cyan-600/20 transition disabled:opacity-50"
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => handleLoadVector('standard')}
             >
-              <FileCode className="w-4 h-4" />
-              <span>Load Verified Vectors</span>
-            </button>
-            <button
-              onClick={handleClear}
-              className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition"
-              title="Clear inputs"
+              Standard Vector (Stevens)
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => handleLoadVector('ev_ocpp')}
             >
-              <RotateCcw className="w-4 h-4" />
-            </button>
+              Simulated EV Telemetry Vector
+            </Button>
           </div>
-        </div>
+        }
+      />
 
-        {/* Inputs */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
-          <div>
-            <label className="block text-xs font-mono text-slate-400 mb-1.5 flex justify-between">
-              <span>Input 1 (Hex Encoded Bytes)</span>
-              {input1Hex && <span className="text-cyan-400 font-mono">{input1Hex.length / 2} bytes</span>}
-            </label>
-            <textarea
-              value={input1Hex}
-              onChange={(e) => setInput1Hex(e.target.value)}
-              rows={4}
-              placeholder="e.g. 4dc968ff0ee35c209572d4777b721587..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 transition break-all"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-mono text-slate-400 mb-1.5 flex justify-between">
-              <span>Input 2 (Hex Encoded Bytes)</span>
-              {input2Hex && <span className="text-cyan-400 font-mono">{input2Hex.length / 2} bytes</span>}
-            </label>
-            <textarea
-              value={input2Hex}
-              onChange={(e) => setInput2Hex(e.target.value)}
-              rows={4}
-              placeholder="e.g. 4dc968ff0ee35c209572d4777b721587..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 transition break-all"
-            />
-          </div>
-        </div>
-
-        <div className="mt-4 flex justify-end">
-          <button
-            onClick={handleVerifyCustom}
-            disabled={loading}
-            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-blue-600/25 transition disabled:opacity-50"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Verify Collision Pair</span>
-          </button>
-        </div>
-
-        {error && <p className="text-xs text-rose-400 font-mono mt-3">{error}</p>}
-      </div>
-
-      {loading && <LoadingSpinner label="Evaluating cryptographic differential states..." />}
-
-      {/* Verification Results */}
-      {result && (
-        <div className="space-y-4">
-          <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-bold text-white">Collision Verification Status:</span>
-                {result.collision_detected ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-950/80 border border-rose-800 text-rose-400 animate-pulse">
-                    <XCircle className="w-4 h-4" />
-                    GENUINE MD5 COLLISION CONFIRMED
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-800 border border-slate-700 text-slate-300">
-                    NO COLLISION DETECTED
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-400">Inputs Differ:</span>
-                <span className={`font-mono font-bold ${result.inputs_differ ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {result.inputs_differ ? 'YES (Distinct byte sequences)' : 'NO (Identical data)'}
-                </span>
-              </div>
-            </div>
-
-            {/* Side by side digest comparison */}
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Vector Inputs Card */}
+        <Card
+          title="Differential Message Vectors"
+          description="Two distinct hex blocks engineered to yield identical MD5 checksums."
+          highlight="amber"
+          action={
+            <Button
+              variant="primary"
+              onClick={handleVerify}
+              loading={loading}
+              icon={<Play className="w-4 h-4 fill-current text-amber-400" />}
+            >
+              Verify Collision Vector
+            </Button>
+          }
+        >
+          <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Input 1 Hash Outputs */}
-              <div className="p-4 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-mono font-bold text-slate-300">INPUT 1 DIGESTS</span>
-                  <span className="text-[10px] text-slate-500 font-mono">Byte stream 1</span>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <span className="w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-[10px]">1</span>
+                    Input Vector 1 (Hex)
+                  </label>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    {input1.length / 2} bytes
+                  </span>
                 </div>
-                <div className="space-y-2 text-xs font-mono">
-                  <div>
-                    <span className="text-slate-500 text-[11px] block">MD5 (128-bit):</span>
-                    <span className="text-amber-400 font-bold break-all bg-amber-950/30 px-2 py-1 rounded block mt-0.5 border border-amber-900/40">
-                      {result.md5_1}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 text-[11px] block">SHA-256 (256-bit):</span>
-                    <span className="text-slate-300 break-all bg-slate-900 px-2 py-1 rounded block mt-0.5">
-                      {result.sha256_1}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 text-[11px] block">SHA3-256 (256-bit):</span>
-                    <span className="text-cyan-400 break-all bg-cyan-950/30 px-2 py-1 rounded block mt-0.5 border border-cyan-900/40">
-                      {result.sha3_256_1}
-                    </span>
-                  </div>
-                </div>
+                <textarea
+                  value={input1}
+                  onChange={(e) => setInput1(e.target.value)}
+                  rows={4}
+                  className="w-full bg-slate-50 dark:bg-midnight-950 border border-slate-300 dark:border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-colors"
+                />
               </div>
 
-              {/* Input 2 Hash Outputs */}
-              <div className="p-4 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-mono font-bold text-slate-300">INPUT 2 DIGESTS</span>
-                  <span className="text-[10px] text-slate-500 font-mono">Byte stream 2</span>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <span className="w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-[10px]">2</span>
+                    Input Vector 2 (Hex)
+                  </label>
+                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    {input2.length / 2} bytes
+                  </span>
                 </div>
-                <div className="space-y-2 text-xs font-mono">
-                  <div>
-                    <span className="text-slate-500 text-[11px] block">MD5 (128-bit):</span>
-                    <span className="text-amber-400 font-bold break-all bg-amber-950/30 px-2 py-1 rounded block mt-0.5 border border-amber-900/40">
-                      {result.md5_2}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 text-[11px] block">SHA-256 (256-bit):</span>
-                    <span className="text-slate-300 break-all bg-slate-900 px-2 py-1 rounded block mt-0.5">
-                      {result.sha256_2}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 text-[11px] block">SHA3-256 (256-bit):</span>
-                    <span className="text-cyan-400 break-all bg-cyan-950/30 px-2 py-1 rounded block mt-0.5 border border-cyan-900/40">
-                      {result.sha3_256_2}
-                    </span>
-                  </div>
-                </div>
+                <textarea
+                  value={input2}
+                  onChange={(e) => setInput2(e.target.value)}
+                  rows={4}
+                  className="w-full bg-slate-50 dark:bg-midnight-950 border border-slate-300 dark:border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-colors"
+                />
               </div>
             </div>
 
-            {/* Analysis & Explanations */}
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 text-xs space-y-2">
-              <h5 className="font-semibold text-white">Cryptanalytic Analysis:</h5>
-              <p className="text-slate-300 leading-relaxed">{result.explanation}</p>
-              {result.source && (
-                <p className="text-[11px] text-slate-500 font-mono pt-2 border-t border-slate-900">
-                  Citation: {result.source}
-                </p>
-              )}
-            </div>
+            {error && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                {error}
+              </p>
+            )}
           </div>
+        </Card>
 
-          <AlertBanner
-            type="warning"
-            title="Operational Impact on EV Charging Infrastructure"
-            message="If an EV firmware verification system or CSMS relies on MD5 to verify firmware binaries or meter readings, an attacker can substitute benign firmware with malicious code crafted to match the exact same MD5 digest, bypassing the check entirely. Note that unkeyed digests never provide sender authentication. Modern algorithms (SHA-256, SHA3-256) cleanly separate the collision pair as shown above."
-          />
-        </div>
-      )}
+        {loading && <LoadingSpinner label="Computing and comparing MD5 & SHA3-256 digests..." />}
+
+        {/* Verification Outcome Card */}
+        {result && !loading && (
+          <div className="space-y-4">
+            <Card
+              title="Differential Cryptanalysis Result"
+              action={
+                <StatusBadge
+                  status={result.md5_collision_detected ? 'BROKEN' : 'SECURE'}
+                />
+              }
+            >
+              <div className="space-y-5">
+                {/* Status Indicator Banner */}
+                <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-midnight-950/60">
+                  <div className="flex items-center gap-3">
+                    {result.md5_collision_detected ? (
+                      <div className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
+                        <XCircle className="w-5 h-5" />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {result.md5_collision_detected
+                          ? 'MD5 Hash Collision Confirmed'
+                          : 'No Collision Detected'}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {result.md5_collision_detected
+                          ? 'The two disparate payloads produce identical 128-bit MD5 digests.'
+                          : 'The input vectors produced differing MD5 digests.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 block font-medium">Payloads match?</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                      {result.messages_identical ? 'Yes (Trivial)' : 'No (Distinct Inputs)'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Side-by-side Digest Comparison Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* MD5 Comparison */}
+                  <div className="p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/30 dark:bg-rose-950/20 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-rose-700 dark:text-rose-400 uppercase font-mono">
+                        MD5 Checksum (128-bit)
+                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded font-bold bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                        {result.md5_collision_detected ? 'Collision (Vulnerable)' : 'No Match'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        Vector 1 Digest:
+                      </label>
+                      <DigestText digest={result.vector1_md5} full />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        Vector 2 Digest:
+                      </label>
+                      <DigestText digest={result.vector2_md5} full />
+                    </div>
+                  </div>
+
+                  {/* SHA3-256 Comparison */}
+                  <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/20 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase font-mono">
+                        SHA3-256 Digest (256-bit)
+                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
+                        Immune (Different)
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        Vector 1 Digest:
+                      </label>
+                      <DigestText digest={result.vector1_sha3} full />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        Vector 2 Digest:
+                      </label>
+                      <DigestText digest={result.vector2_sha3} full />
+                    </div>
+                  </div>
+                </div>
+
+                <AlertBanner
+                  type="warning"
+                  title="Cryptanalytic Takeaway"
+                  message="MD5 collision resistance was completely shattered by Wang et al. (2005) and Stevens (2007). An attacker can generate two different firmware packages or billing authorizations that produce the identical MD5 checksum, enabling undetectable counterfeit injection. SHA3-256 (Keccak) remains completely immune to this vulnerability."
+                />
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

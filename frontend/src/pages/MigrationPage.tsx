@@ -1,49 +1,34 @@
 import React, { useState } from 'react';
 import { api } from '../services/api';
-import { JsonViewer } from '../components/JsonViewer';
+import { PageHeader } from '../components/PageHeader';
+import { Card } from '../components/Card';
+import { Button } from '../components/Button';
+import { SegmentedControl, SegmentOption } from '../components/SegmentedControl';
 import { StatusBadge } from '../components/StatusBadge';
+import { CodeBlock } from '../components/CodeBlock';
+import { DigestText } from '../components/DigestText';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { AlertBanner } from '../components/AlertBanner';
 import {
-  ArrowUpCircle,
-  ShieldCheck,
-  Play,
   ArrowRight,
-  Layers,
-  KeyRound,
+  ShieldCheck,
+  CheckCircle2,
+  XCircle,
+  Play,
   Lock,
 } from 'lucide-react';
 
 export const MigrationPage: React.FC = () => {
-  const [mode, setMode] = useState<string>('sha3_256');
-  const [payloadJson, setPayloadJson] = useState<string>(
+  const [mode, setMode] = useState<string>('hmac_sha3_256');
+  const [payloadText, setPayloadText] = useState<string>(
     JSON.stringify(
       {
         station_id: 'CS-NORDIC-001',
-        message_id: 'ocpp-msg-88910-dc50',
-        message_type: 'MeterValues',
         ocpp_message: [
           2,
-          'ocpp-msg-88910-dc50',
-          'MeterValues',
-          {
-            connectorId: 1,
-            transactionId: 10429,
-            meterValue: [
-              {
-                timestamp: new Date().toISOString(),
-                sampledValue: [
-                  {
-                    value: '142850',
-                    context: 'Sample.Periodic',
-                    format: 'Raw',
-                    measurand: 'Energy.Active.Import.Register',
-                    unit: 'Wh',
-                  },
-                ],
-              },
-            ],
-          },
+          'msg-893014',
+          'Authorize',
+          { idTag: 'RFID-TAG-ALPHA-091' },
         ],
       },
       null,
@@ -51,232 +36,296 @@ export const MigrationPage: React.FC = () => {
     )
   );
 
-  const [wrappedResponse, setWrappedResponse] = useState<any | null>(null);
+  const [envelopedData, setEnvelopedData] = useState<any | null>(null);
   const [verifyResult, setVerifyResult] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [verifying, setVerifying] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const modeOptions: SegmentOption[] = [
+    {
+      id: 'legacy_md5',
+      label: 'Legacy MD5 (Permissive)',
+      description: 'Accepts legacy MD5 headers with deprecation warning. Vulnerable to collisions.',
+      badge: 'Deprecated',
+    },
+    {
+      id: 'sha3_256',
+      label: 'SHA3-256 (Unkeyed)',
+      description: 'Collision-resistant integrity check. Does not guarantee sender authenticity.',
+      badge: 'Integrity only',
+    },
+    {
+      id: 'hmac_sha3_256',
+      label: 'HMAC-SHA3-256 (Enforced)',
+      description: 'Cryptographically authenticated MAC using pre-shared key. Recommended production standard.',
+      badge: 'Recommended',
+    },
+  ];
 
   const handleWrap = async () => {
     setLoading(true);
     setError(null);
     setVerifyResult(null);
     try {
-      const parsed = JSON.parse(payloadJson);
-      const res = await api.migrationWrap(parsed, mode);
-      setWrappedResponse(res.wrapped_message);
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Wrap operation failed. Check JSON format.');
+      let parsedPayload: any;
+      try {
+        parsedPayload = JSON.parse(payloadText);
+      } catch {
+        setError('Invalid JSON payload syntax. Please check formatting.');
+        setLoading(false);
+        return;
+      }
+
+      const res = await api.migrationWrap(parsedPayload, mode);
+      setEnvelopedData(res);
+    } catch {
+      setError('Envelope operation failed. Ensure backend server is reachable.');
     } finally {
       setLoading(false);
     }
   };
 
   const handleVerify = async () => {
-    if (!wrappedResponse) {
-      setError('Please wrap a message first before verifying.');
-      return;
-    }
-    setLoading(true);
+    if (!envelopedData) return;
+    setVerifying(true);
     setError(null);
     try {
-      const res = await api.migrationVerify(wrappedResponse, mode);
+      const res = await api.migrationVerify(envelopedData, mode);
       setVerifyResult(res);
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Verification failed.');
+    } catch {
+      setError('Verification failed. Invalid envelope or server unreachable.');
     } finally {
-      setLoading(false);
+      setVerifying(false);
     }
   };
 
+  const pipelineSteps = [
+    {
+      step: '1',
+      title: 'Ingress intercept',
+      desc: 'Intercepts incoming OCPP frame without modifying JSON array',
+    },
+    {
+      step: '2',
+      title: 'JCS canonicalize',
+      desc: 'RFC 8785 deterministic key sorting and whitespace stripping',
+    },
+    {
+      step: '3',
+      title: 'MAC computation',
+      desc: 'HMAC-SHA3-256 execution with constant-time verification',
+    },
+    {
+      step: '4',
+      title: 'Replay check',
+      desc: 'Persistent nonce verification within freshness window',
+    },
+    {
+      step: '5',
+      title: 'Parser dispatch',
+      desc: 'Dispatches original payload only if all cryptographic gates pass',
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 shadow-lg">
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-800/60 text-emerald-400 text-xs font-mono mb-2">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Core Research Innovation
-            </div>
-            <h3 className="text-xl font-bold text-white tracking-tight">
-              SHA-3 Backward-Compatible Cryptographic Wrapper
-            </h3>
-            <p className="text-xs text-slate-300 mt-1 max-w-3xl leading-relaxed">
-              Enables legacy OCPP 1.6 charging systems to upgrade from broken MD5 integrity checks to
-              modern NIST FIPS 202 SHA3-256 and authenticated HMAC-SHA3-256 envelopes without requiring
-              any modifications to downstream legacy message parsers.
-            </p>
+    <div className="w-full flex-1">
+      <PageHeader
+        title="SHA-3 Cryptographic Migration Studio"
+        description="Zero-touch ingress wrapper that intercepts legacy OCPP frames, enforces RFC 8785 canonicalization, and validates HMAC-SHA3-256 message integrity."
+        formula="HMAC-SHA3-256(JCS(payload), K_station)"
+      />
+
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Pipeline Architecture Diagram */}
+        <Card
+          title="Cryptographic Ingress Pipeline"
+          description="Deterministic 5-stage pipeline separating network transport from the legacy OCPP parser."
+          highlight="amber"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-2">
+            {pipelineSteps.map((s, idx) => (
+              <div
+                key={s.step}
+                className="relative p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-midnight-950/60 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
+                      {s.step}
+                    </span>
+                    {idx < 4 && (
+                      <ArrowRight className="hidden lg:block w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </div>
+                  <h4 className="font-bold text-slate-900 dark:text-white text-xs mb-1">
+                    {s.title}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {s.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        </Card>
 
-        {/* Pipeline Architecture Flowchart (HTML/CSS) */}
-        <div className="mt-6 p-4 rounded-xl bg-slate-950/80 border border-slate-800/80">
-          <p className="text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-3">
-            In-Transit Wrapper Processing Pipeline
-          </p>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 font-mono text-center flex-1 min-w-[120px]">
-              <span className="block text-[10px] text-slate-500">INGRESS</span>
-              Incoming Message
+        {/* Configuration & Input Card */}
+        <Card
+          title="Envelope Configuration"
+          description="Select the cryptographic enforcement mode and provide the message payload."
+        >
+          <div className="space-y-5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                Migration Mode
+              </label>
+              <SegmentedControl
+                options={modeOptions}
+                value={mode}
+                onChange={setMode}
+              />
             </div>
-            <ArrowRight className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-            <div className="px-3 py-2 rounded-lg bg-cyan-950/60 border border-cyan-800 text-cyan-300 font-mono text-center flex-1 min-w-[140px] shadow-sm">
-              <span className="block text-[10px] text-cyan-500">STAGE 1</span>
-              EVHashGuard Wrapper
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  OCPP Message Payload (JSON)
+                </label>
+                <textarea
+                  value={payloadText}
+                  onChange={(e) => setPayloadText(e.target.value)}
+                  rows={9}
+                  className="w-full bg-slate-50 dark:bg-midnight-950 border border-slate-300 dark:border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-colors"
+                />
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    variant="primary"
+                    onClick={handleWrap}
+                    loading={loading}
+                    icon={<Play className="w-4 h-4 fill-current text-amber-400" />}
+                  >
+                    Generate Envelope
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Enveloped Payload Preview
+                </label>
+                {envelopedData ? (
+                  <div className="space-y-3">
+                    <CodeBlock
+                      code={JSON.stringify(envelopedData, null, 2)}
+                      language="json"
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        variant="highlight"
+                        onClick={handleVerify}
+                        loading={verifying}
+                        icon={<ShieldCheck className="w-4 h-4 text-amber-400" />}
+                      >
+                        Execute Verification
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-[200px] rounded-xl border border-dashed border-slate-300 dark:border-slate-800 bg-slate-50/50 dark:bg-midnight-950/40 flex flex-col items-center justify-center text-slate-400 text-xs p-4 text-center font-mono">
+                    <Lock className="w-6 h-6 mb-2 text-slate-400" />
+                    <span>Click "Generate Envelope" to synthesize an envelope</span>
+                  </div>
+                )}
+              </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-            <div className="px-3 py-2 rounded-lg bg-blue-950/60 border border-blue-800 text-blue-300 font-mono text-center flex-1 min-w-[140px]">
-              <span className="block text-[10px] text-blue-500">STAGE 2</span>
-              Deterministic Canonicalize
-            </div>
-            <ArrowRight className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-            <div className="px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 font-mono text-center flex-1 min-w-[140px]">
-              <span className="block text-[10px] text-emerald-500">STAGE 3</span>
-              SHA3 / HMAC Tag Check
-            </div>
-            <ArrowRight className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-            <div className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 font-mono text-center flex-1 min-w-[130px]">
-              <span className="block text-[10px] text-slate-500">EGRESS</span>
-              Legacy CSMS Parser
-            </div>
-          </div>
-        </div>
 
-        {/* Mode Selector */}
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <span className="text-xs text-slate-400 font-medium">Migration Mode:</span>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'legacy_md5', label: 'Legacy MD5 (Unsafe - Broken)', icon: Layers },
-              { id: 'sha3_256', label: 'SHA3-256 (Integrity Only - Unauthenticated)', icon: Lock },
-              { id: 'hmac_sha3_256', label: 'HMAC-SHA3-256 (Authenticated Origin)', icon: KeyRound },
-            ].map((m) => {
-              const Icon = m.icon;
-              const active = mode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => setMode(m.id)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-mono transition border ${
-                    active
-                      ? 'bg-blue-600 border-blue-500 text-white shadow-md shadow-blue-600/30 font-semibold'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{m.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Action Controls */}
-        <div className="mt-4 flex flex-wrap gap-3 justify-end">
-          <button
-            onClick={handleWrap}
-            disabled={loading}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-cyan-600/20 transition disabled:opacity-50"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Wrap Payload Envelope</span>
-          </button>
-
-          {wrappedResponse && (
-            <button
-              onClick={handleVerify}
-              disabled={loading}
-              className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-emerald-600/20 transition disabled:opacity-50"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Verify Wrapped Envelope</span>
-            </button>
-          )}
-        </div>
-
-        {error && <p className="text-xs text-rose-400 font-mono mt-3">{error}</p>}
-      </div>
-
-      {loading && <LoadingSpinner label="Executing cryptographic wrapping pipeline..." />}
-
-      {/* Editor & Wrapped Viewer Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Left: Input Payload */}
-        <div>
-          <label className="block text-xs font-mono text-slate-400 mb-1.5 flex justify-between">
-            <span>OCPP Payload to Wrap (Preserved 100% Unaltered)</span>
-            <span className="text-slate-500 font-mono">RFC 8785 Canonical Target</span>
-          </label>
-          <textarea
-            value={payloadJson}
-            onChange={(e) => setPayloadJson(e.target.value)}
-            rows={14}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"
-          />
-        </div>
-
-        {/* Right: Enveloped Output */}
-        <div>
-          <label className="block text-xs font-mono text-slate-400 mb-1.5 flex justify-between">
-            <span>EVHashGuard Wrapped Output</span>
-            {wrappedResponse && (
-              <span className="text-emerald-400 font-mono text-[11px]">
-                Algorithm: {wrappedResponse.crypto_metadata?.algorithm}
-              </span>
+            {error && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                {error}
+              </p>
             )}
-          </label>
-          {wrappedResponse ? (
-            <JsonViewer
-              data={wrappedResponse}
-              title="Wrapped Message with Out-of-Band Cryptographic Metadata"
-              maxHeight="max-h-[345px]"
-            />
-          ) : (
-            <div className="h-[345px] rounded-xl border border-dashed border-slate-800 bg-slate-950/40 flex flex-col items-center justify-center p-6 text-center text-slate-500 text-xs">
-              <ArrowUpCircle className="w-8 h-8 mb-2 text-slate-600" />
-              <span>Click "Wrap Payload Envelope" to generate the cryptographic envelope</span>
+          </div>
+        </Card>
+
+        {loading && <LoadingSpinner label="Enveloping payload with cryptographic metadata..." />}
+
+        {/* Verification Result Card */}
+        {verifyResult && (
+          <Card
+            title="Verification & Dispatch Decision"
+            action={
+              <StatusBadge
+                status={verifyResult.verified ? 'SECURE' : 'FAIL'}
+              />
+            }
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-midnight-950/60">
+                <div className="flex items-center gap-3">
+                  {verifyResult.verified ? (
+                    <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
+                      <XCircle className="w-5 h-5" />
+                    </div>
+                  )}
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {verifyResult.verified
+                        ? 'Cryptographic Verification Passed'
+                        : 'Verification Failed (Rejected)'}
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {verifyResult.dispatched_to_legacy_parser
+                        ? 'Payload dispatched to downstream OCPP 1.6 parser.'
+                        : 'Payload dropped at ingress gateway boundary.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 block font-medium">Dispatched?</span>
+                  <span
+                    className={`font-mono font-bold ${
+                      verifyResult.dispatched_to_legacy_parser
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {verifyResult.dispatched_to_legacy_parser ? 'YES' : 'NO (BLOCKED)'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    Computed Digest / MAC:
+                  </label>
+                  <DigestText digest={verifyResult.computed_digest} full />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    Provided Digest / MAC:
+                  </label>
+                  <DigestText digest={verifyResult.provided_digest} full />
+                </div>
+              </div>
+
+              {verifyResult.security_warning && (
+                <AlertBanner
+                  type={verifyResult.verified ? 'warning' : 'error'}
+                  title="Cryptographic Boundary Note"
+                  message={verifyResult.security_warning}
+                />
+              )}
             </div>
-          )}
-        </div>
+          </Card>
+        )}
       </div>
-
-      {/* Verification Result Banner */}
-      {verifyResult && (
-        <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-emerald-400" />
-              Verification & Legacy Parser Dispatch Outcome
-            </h4>
-            <StatusBadge status={verifyResult.verified ? 'PASS' : 'FAIL'} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-slate-500 block text-[10px]">ALGORITHM APPLIED</span>
-              <span className="text-cyan-400 font-bold">{verifyResult.algorithm}</span>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-slate-500 block text-[10px]">VERIFICATION RESULT</span>
-              <span className={verifyResult.verified ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                {verifyResult.verified ? 'VALID CRYPTOGRAPHIC TAG' : 'VERIFICATION FAILED'}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-              <span className="text-slate-500 block text-[10px]">LEGACY PARSER DISPATCH</span>
-              <span className="text-slate-300 font-bold">
-                {verifyResult.verified ? 'Forwarded to CSMS Parser' : 'Quarantined at Edge'}
-              </span>
-            </div>
-          </div>
-
-          <AlertBanner
-            type={verifyResult.verified ? 'success' : 'error'}
-            title="Integrity Verification Summary"
-            message={verifyResult.details}
-          />
-        </div>
-      )}
     </div>
   );
 };

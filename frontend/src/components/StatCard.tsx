@@ -6,6 +6,7 @@ interface StatCardProps {
   value: string | number;
   subtitle?: string;
   icon: LucideIcon;
+  trend?: string;
   color?: 'blue' | 'emerald' | 'amber' | 'rose' | 'cyan';
 }
 
@@ -14,26 +15,25 @@ export const StatCard: React.FC<StatCardProps> = ({
   value,
   subtitle,
   icon: Icon,
-  color = 'blue',
 }) => {
-  const colorMap = {
-    blue: 'from-blue-600/20 to-blue-600/5 text-blue-400 border-blue-800/40',
-    emerald: 'from-emerald-600/20 to-emerald-600/5 text-emerald-400 border-emerald-800/40',
-    amber: 'from-amber-600/20 to-amber-600/5 text-amber-400 border-amber-800/40',
-    rose: 'from-rose-600/20 to-rose-600/5 text-rose-400 border-rose-800/40',
-    cyan: 'from-cyan-600/20 to-cyan-600/5 text-cyan-400 border-cyan-800/40',
-  };
-
   return (
-    <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 relative overflow-hidden backdrop-blur-sm shadow-lg">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{title}</p>
-          <h3 className="text-2xl font-bold text-white mt-1.5 font-mono">{value}</h3>
-          {subtitle && <p className="text-xs text-slate-500 mt-1">{subtitle}</p>}
+    <div className="bg-white dark:bg-[#16172e] border border-slate-200 dark:border-[#282a50] rounded-xl p-5 transition-colors shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">
+            {title}
+          </p>
+          <div className="text-3xl font-black text-slate-950 dark:text-white mt-1.5 tracking-tight">
+            {value}
+          </div>
+          {subtitle && (
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium truncate">
+              {subtitle}
+            </p>
+          )}
         </div>
-        <div className={`p-3 rounded-xl bg-gradient-to-br border ${colorMap[color]}`}>
-          <Icon className="w-5 h-5" />
+        <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-[#101124] text-amber-500 border border-amber-500/30 flex-shrink-0">
+          <Icon className="w-5 h-5 stroke-[2.2]" />
         </div>
       </div>
     </div>

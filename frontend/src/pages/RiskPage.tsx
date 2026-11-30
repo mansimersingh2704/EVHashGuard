@@ -1,16 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { PageHeader } from '../components/PageHeader';
+import { Card } from '../components/Card';
 import { StatusBadge } from '../components/StatusBadge';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { AlertBanner } from '../components/AlertBanner';
-import {
-  AlertTriangle,
-  ShieldCheck,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Compass,
-} from 'lucide-react';
+import { CheckCircle2, XCircle, Compass } from 'lucide-react';
 import {
   ResponsiveContainer,
   RadarChart,
@@ -33,7 +27,7 @@ export const RiskPage: React.FC = () => {
         setLoading(true);
         const report = await api.getRiskAnalysis();
         setData(report);
-      } catch (err) {
+      } catch {
         setError('Failed to fetch risk analysis.');
       } finally {
         setLoading(false);
@@ -46,172 +40,176 @@ export const RiskPage: React.FC = () => {
 
   if (error || !data) {
     return (
-      <div className="p-8 text-center bg-rose-950/20 border border-rose-900 rounded-2xl">
-        <p className="text-rose-400 font-mono">{error || 'No risk data available'}</p>
+      <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-xl">
+        <p className="text-rose-700 dark:text-rose-400 font-medium">{error || 'No risk data available'}</p>
       </div>
     );
   }
 
-  // Radar data mapping qualitative security attributes onto a 1-5 scale for visual comparison
   const radarData = [
     { property: 'Collision Resistance', MD5: 1, 'SHA-1': 2, 'SHA-256': 5, 'SHA3-256': 5, 'HMAC-SHA3': 5 },
     { property: 'Preimage Resistance', MD5: 3, 'SHA-1': 4, 'SHA-256': 5, 'SHA3-256': 5, 'HMAC-SHA3': 5 },
     { property: 'Authentication Capability', MD5: 1, 'SHA-1': 1, 'SHA-256': 1, 'SHA3-256': 1, 'HMAC-SHA3': 5 },
     { property: 'Length-Extension Immunity', MD5: 1, 'SHA-1': 1, 'SHA-256': 1, 'SHA3-256': 5, 'HMAC-SHA3': 5 },
-    { property: 'NIST Standards Compliance', MD5: 1, 'SHA-1': 2, 'SHA-256': 5, 'SHA3-256': 5, 'HMAC-SHA3': 5 },
+    { property: 'NIST Compliance', MD5: 1, 'SHA-1': 2, 'SHA-256': 5, 'SHA3-256': 5, 'HMAC-SHA3': 5 },
     { property: 'EVSE Hardware Suitability', MD5: 1, 'SHA-1': 2, 'SHA-256': 5, 'SHA3-256': 5, 'HMAC-SHA3': 5 },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 shadow-lg">
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/80 border border-amber-800/60 text-amber-400 text-xs font-mono mb-2">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              NIST SP 800-131A & FIPS 202 Compliant
+    <div className="w-full flex-1">
+      <PageHeader
+        title="Cryptographic Risk & Compliance Evaluation Matrix"
+        description="Comparative assessment of hash and MAC algorithms in EV charging deployments based on NIST SP 800-131A and FIPS 202 standards."
+        formula="NIST SP 800-131A Rev. 2 Transition Guidelines"
+      />
+
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Radar Chart & Key Takeaways Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Radar Chart */}
+          <Card
+            title="Security Profile Radar"
+            description="Comparative security bounds across 6 dimensions (Scale: 1 = Broken, 5 = Maximum assurance)"
+            highlight="amber"
+          >
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={radarData} outerRadius="75%">
+                  <PolarGrid stroke="#cbd5e1" className="dark:stroke-slate-800" />
+                  <PolarAngleAxis
+                    dataKey="property"
+                    tick={{ fill: '#64748b', fontSize: 11 }}
+                  />
+                  <PolarRadiusAxis
+                    angle={30}
+                    domain={[0, 5]}
+                    tick={{ fill: '#94a3b8', fontSize: 10 }}
+                  />
+                  <Radar name="MD5" dataKey="MD5" stroke="#ef4444" fill="#ef4444" fillOpacity={0.15} />
+                  <Radar name="SHA-256" dataKey="SHA-256" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.1} />
+                  <Radar name="SHA3-256" dataKey="SHA3-256" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.15} />
+                  <Radar name="HMAC-SHA3" dataKey="HMAC-SHA3" stroke="#f59e0b" fill="#f59e0b" fillOpacity={0.25} />
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '12px' }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#101124',
+                      borderColor: '#2e326b',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      color: '#f8fafc',
+                    }}
+                  />
+                </RadarChart>
+              </ResponsiveContainer>
             </div>
-            <h3 className="text-xl font-bold text-white tracking-tight">
-              Cryptographic Risk Analysis & Evaluation Matrix
-            </h3>
-            <p className="text-xs text-slate-300 mt-1 max-w-3xl leading-relaxed">
-              Transparent qualitative comparative evaluation of cryptographic hash and MAC algorithms
-              in legacy EV charging firmware deployments.
-            </p>
-          </div>
-        </div>
-      </div>
+          </Card>
 
-      {/* Radar Chart & Key Takeaways Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Radar Chart */}
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
-          <div>
-            <h4 className="text-sm font-semibold text-white mb-2">
-              Cryptographic Security Profile Radar
-            </h4>
-            <p className="text-xs text-slate-400 mb-4">
-              Comparative security bounds across 6 cryptographic dimensions (Scale: 1 [Broken] to 5 [Maximum Assurance]).
-            </p>
-          </div>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <RadarChart data={radarData} outerRadius="75%">
-                <PolarGrid stroke="#334155" />
-                <PolarAngleAxis dataKey="property" stroke="#94a3b8" fontSize={10} />
-                <PolarRadiusAxis angle={30} domain={[0, 5]} stroke="#475569" fontSize={9} />
-                <Radar name="MD5" dataKey="MD5" stroke="#ef4444" fill="#ef4444" fillOpacity={0.2} />
-                <Radar name="SHA-256" dataKey="SHA-256" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.15} />
-                <Radar name="SHA3-256" dataKey="SHA3-256" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.25} />
-                <Radar name="HMAC-SHA3" dataKey="HMAC-SHA3" stroke="#10b981" fill="#10b981" fillOpacity={0.2} />
-                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '10px' }} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px', fontSize: '11px' }}
-                />
-              </RadarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Executive Summary & Roadmap */}
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 shadow-lg space-y-4">
-          <h4 className="text-sm font-semibold text-white flex items-center gap-2">
-            <Compass className="w-4 h-4 text-cyan-400" />
-            Executive Synthesis & Roadmap
-          </h4>
-
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 text-xs text-slate-300 leading-relaxed">
-            {data.executive_summary}
-          </div>
-
-          <div className="space-y-2.5">
-            <span className="text-[11px] uppercase font-mono text-slate-400 block tracking-wider">
-              Phased Migration Roadmap
-            </span>
-            {data.migration_roadmap.map((phase: any, idx: number) => (
-              <div
-                key={idx}
-                className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 flex items-start gap-3 text-xs"
-              >
-                <div className="w-6 h-6 rounded-lg bg-blue-950 border border-blue-800 text-blue-400 flex items-center justify-center font-bold text-xs flex-shrink-0 mt-0.5">
-                  {idx + 1}
-                </div>
-                <div className="flex-1">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="font-semibold text-white">{phase.phase}</span>
-                    <span className="text-[10px] text-cyan-400 font-mono">{phase.timeline}</span>
-                  </div>
-                  <p className="text-slate-400 text-[11px] leading-relaxed">{phase.action}</p>
-                </div>
+          {/* Executive Synthesis & Roadmap */}
+          <Card
+            title="Executive Synthesis & Roadmap"
+            description="High-level migration plan for legacy EVSE infrastructure."
+            action={<Compass className="w-4 h-4 text-amber-500" />}
+          >
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-midnight-950/60 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                {data.executive_summary}
               </div>
-            ))}
-          </div>
-        </div>
-      </div>
 
-      {/* Comprehensive Risk Matrix Table */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 shadow-lg">
-        <h4 className="text-sm font-semibold text-white mb-4">
-          Comparative Cryptographic Risk Matrix
-        </h4>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800 bg-slate-950/60">
-              <tr>
-                <th className="py-3 px-3">Algorithm</th>
-                <th className="py-3 px-3">Family & Construction</th>
-                <th className="py-3 px-3">Collision Resistance</th>
-                <th className="py-3 px-3">Preimage Resistance</th>
-                <th className="py-3 px-3">NIST Guidance</th>
-                <th className="py-3 px-3">Overall Risk</th>
-                <th className="py-3 px-3">EVSE Suitability</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono text-slate-300">
-              {data.evaluations.map((algo: any) => (
-                <tr key={algo.algorithm} className="hover:bg-slate-800/40 transition">
-                  <td className="py-3 px-3 font-bold text-white">{algo.algorithm}</td>
-                  <td className="py-3 px-3 text-slate-400 text-[11px]">{algo.family}</td>
-                  <td className="py-3 px-3">
-                    <span
-                      className={`font-semibold ${
-                        algo.collision_resistance === 'BROKEN'
-                          ? 'text-rose-400'
-                          : algo.collision_resistance === 'RECOMMENDED' ||
-                            algo.collision_resistance === 'EXCELLENT'
-                          ? 'text-emerald-400'
-                          : 'text-blue-400'
-                      }`}
-                    >
-                      {algo.collision_resistance}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-slate-400">{algo.preimage_resistance}</td>
-                  <td className="py-3 px-3 max-w-xs truncate text-[11px] text-slate-400">
-                    {algo.nist_status}
-                  </td>
-                  <td className="py-3 px-3">
-                    <StatusBadge status={algo.overall_risk} />
-                  </td>
-                  <td className="py-3 px-3">
-                    {algo.suitable_for_ev_firmware ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Approved
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-rose-400 font-semibold">
-                        <XCircle className="w-3.5 h-3.5" />
-                        Disallowed
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                  Phased Migration Roadmap:
+                </span>
+                {data.migration_roadmap.map((phase: any, idx: number) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-midnight-950/40 flex items-start gap-3 text-xs"
+                  >
+                    <div className="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-[10px] flex-shrink-0 mt-0.5">
+                      {idx + 1}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex justify-between items-center mb-0.5">
+                        <span className="font-bold text-slate-900 dark:text-slate-100">{phase.phase}</span>
+                        <span className="text-[11px] font-mono text-amber-500 dark:text-amber-400 font-semibold">{phase.timeline}</span>
+                      </div>
+                      <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">{phase.action}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Card>
         </div>
+
+        {/* Comprehensive Risk Matrix Table */}
+        <Card
+          title="Comparative Risk Matrix"
+          description="Detailed algorithm breakdown by cryptographic construction, attack vulnerability, and standard compliance."
+        >
+          <div className="overflow-x-auto -mx-5 -mb-5">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-midnight-950/60">
+                <tr>
+                  <th className="py-2.5 px-4">Algorithm</th>
+                  <th className="py-2.5 px-4">Family & Construction</th>
+                  <th className="py-2.5 px-4">Collision Resistance</th>
+                  <th className="py-2.5 px-4">Preimage Resistance</th>
+                  <th className="py-2.5 px-4">NIST Guidance</th>
+                  <th className="py-2.5 px-4">Overall Risk</th>
+                  <th className="py-2.5 px-4 text-right">EVSE Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {data.evaluations.map((algo: any) => (
+                  <tr key={algo.algorithm} className="hover:bg-slate-50/50 dark:hover:bg-midnight-900/40 transition-colors">
+                    <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                      {algo.algorithm}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                      {algo.family}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-bold">
+                      <span
+                        className={
+                          algo.collision_resistance === 'BROKEN'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : algo.collision_resistance === 'RECOMMENDED' ||
+                              algo.collision_resistance === 'EXCELLENT'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-500 dark:text-amber-400'
+                        }
+                      >
+                        {algo.collision_resistance}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                      {algo.preimage_resistance}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                      {algo.nist_status}
+                    </td>
+                    <td className="py-3 px-4">
+                      <StatusBadge status={algo.overall_risk} />
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {algo.suitable_for_ev_firmware ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Approved
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
+                          <XCircle className="w-3.5 h-3.5" />
+                          Disallowed
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       </div>
     </div>
   );

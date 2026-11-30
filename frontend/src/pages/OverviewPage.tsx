@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { PageHeader } from '../components/PageHeader';
 import { StatCard } from '../components/StatCard';
-import { LoadingSpinner } from '../components/LoadingSpinner';
+import { Card } from '../components/Card';
 import { StatusBadge } from '../components/StatusBadge';
+import { LoadingSpinner } from '../components/LoadingSpinner';
+import { AlertBanner } from '../components/AlertBanner';
+import { Button } from '../components/Button';
 import {
   ShieldCheck,
   Radio,
   Bug,
-  Activity,
   Layers,
-  ArrowUpCircle,
+  RotateCcw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -18,8 +21,6 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  PieChart,
-  Pie,
   Cell,
 } from 'recharts';
 
@@ -34,8 +35,8 @@ export const OverviewPage: React.FC = () => {
       setError(null);
       const data = await api.getDashboardStats();
       setStats(data);
-    } catch (err: any) {
-      setError('Unable to connect to EVHashGuard backend. Ensure FastAPI server is running.');
+    } catch {
+      setError('Unable to connect to EVHashGuard backend. Please ensure the server is running on port 8000.');
     } finally {
       setLoading(false);
     }
@@ -46,193 +47,225 @@ export const OverviewPage: React.FC = () => {
   }, []);
 
   if (loading && !stats) {
-    return <LoadingSpinner label="Fetching telemetry and audit metrics..." />;
+    return <LoadingSpinner label="Loading telemetry and audit metrics..." />;
   }
 
   if (error) {
     return (
-      <div className="p-8 text-center bg-rose-950/20 border border-rose-900 rounded-2xl">
-        <p className="text-rose-400 font-mono mb-4">{error}</p>
-        <button
-          onClick={fetchStats}
-          className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-sm font-medium transition"
-        >
-          Retry Connection
-        </button>
+      <div className="w-full flex-1">
+        <PageHeader
+          title="System Overview & Security Studio"
+          description="Real-time telemetry and cryptographic status across simulated legacy charging stations."
+        />
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <AlertBanner
+            type="error"
+            title="Connection failure"
+            message={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={fetchStats} icon={RotateCcw}>
+                Retry connection
+              </Button>
+            }
+          />
+        </div>
       </div>
     );
   }
 
-  // Format algorithm distribution for charts
-  const algoData = Object.entries(stats.algorithm_usage || {}).map(([key, val]) => ({
+  const algoData = Object.entries(stats?.algorithm_usage || {}).map(([key, val]) => ({
     name: key,
     count: val,
   }));
 
-  const COLORS = ['#06b6d4', '#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+  // High contrast palette
+  const BAR_COLORS = ['#f59e0b', '#0f172a', '#0284c7', '#059669', '#d97706', '#64748b'];
 
   return (
-    <div className="space-y-6">
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-blue-950/60 via-slate-900/60 to-cyan-950/60 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-        <div className="relative z-10 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-cyan-950/80 border border-cyan-800/60 text-cyan-400 text-xs font-mono mb-3">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-            Active Posture: {stats.security_posture}
-          </div>
-          <h2 className="text-2xl font-bold text-white tracking-tight">
-            EV Firmware Cryptographic Migration Framework
-          </h2>
-          <p className="text-slate-300 text-sm mt-2 leading-relaxed">
-            Eliminating MD5 collision vulnerability in legacy OCPP 1.6 charging systems through a backward-compatible
-            cryptographic envelope pipeline without altering downstream message parsers.
-          </p>
+    <div className="w-full flex-1">
+      <PageHeader
+        title="Deterministic Security & Migration Studio"
+        description="Real-time telemetry, cryptographic verification status, and threat defense monitoring across simulated field EVSE units."
+        formula="HMAC-SHA3-256 (RFC 8785 JCS, FIPS 202, OCPP 1.6-J)"
+        actions={
+          <Button variant="secondary" size="sm" onClick={fetchStats} icon={RotateCcw}>
+            Refresh metrics
+          </Button>
+        }
+      />
+
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* 4 Top KPI Stat Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <StatCard
+            title="Messages processed"
+            value={stats?.total_messages_processed ?? 0}
+            subtitle="OCPP 1.6-J frames ingested"
+            icon={Radio}
+          />
+          <StatCard
+            title="Integrity verifications"
+            value={stats?.successful_verifications ?? 0}
+            subtitle={`${stats?.failed_verifications ?? 0} invalid or tampered`}
+            icon={ShieldCheck}
+          />
+          <StatCard
+            title="Attacks blocked"
+            value={stats?.tampering_and_attacks_detected ?? 0}
+            subtitle={`Out of ${stats?.total_attacks_simulated ?? 0} simulations`}
+            icon={Bug}
+          />
+          <StatCard
+            title="Monitored stations"
+            value={stats?.active_charging_stations ?? 0}
+            subtitle="Simulated field EVSE units"
+            icon={Layers}
+          />
         </div>
-      </div>
 
-      {/* 4 Top KPI Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Messages Processed"
-          value={stats.total_messages_processed}
-          subtitle="OCPP 1.6-J frames ingested"
-          icon={Radio}
-          color="cyan"
-        />
-        <StatCard
-          title="Verifications"
-          value={stats.successful_verifications}
-          subtitle={`${stats.failed_verifications} rejected invalid tags`}
-          icon={ShieldCheck}
-          color="emerald"
-        />
-        <StatCard
-          title="Attacks Blocked"
-          value={stats.tampering_and_attacks_detected}
-          subtitle={`Out of ${stats.total_attacks_simulated} simulations`}
-          icon={Bug}
-          color="rose"
-        />
-        <StatCard
-          title="Active Stations"
-          value={stats.active_charging_stations}
-          subtitle="Monitored charging endpoints"
-          icon={Layers}
-          color="blue"
-        />
-      </div>
+        {/* Analytics & Health Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Algorithm Usage Chart */}
+          <Card
+            title="Cryptographic algorithm distribution"
+            description="Frequency of hash algorithms recorded in security audit logs."
+          >
+            {algoData.length > 0 ? (
+              <div className="h-64 mt-2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={algoData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
+                    <XAxis
+                      dataKey="name"
+                      stroke="#475569"
+                      fontSize={12}
+                      fontWeight={600}
+                      tickLine={false}
+                      axisLine={{ stroke: '#cbd5e1' }}
+                    />
+                    <YAxis
+                      stroke="#475569"
+                      fontSize={12}
+                      fontWeight={600}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#101124',
+                        borderColor: '#2e326b',
+                        borderRadius: '8px',
+                        color: '#f8fafc',
+                        fontSize: '12px',
+                        fontWeight: 'bold',
+                      }}
+                      cursor={{ fill: 'rgba(245, 158, 11, 0.08)' }}
+                    />
+                    <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                      {algoData.map((_, index) => (
+                        <Cell key={`cell-${index}`} fill={BAR_COLORS[index % BAR_COLORS.length]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-64 flex items-center justify-center text-slate-500 font-medium text-sm">
+                No algorithm telemetry logged yet.
+              </div>
+            )}
+          </Card>
 
-      {/* Analytics Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Algorithm Usage Chart */}
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 shadow-lg">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-white tracking-wide flex items-center gap-2">
-              <Activity className="w-4 h-4 text-cyan-400" />
-              Cryptographic Algorithm Distribution
-            </h3>
-            <span className="text-xs text-slate-500 font-mono">SQLite Live Logs</span>
-          </div>
-          {algoData.length > 0 ? (
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={algoData} margin={{ top: 10, right: 10, left: -20, bottom: 25 }}>
-                  <XAxis dataKey="name" stroke="#64748b" fontSize={11} angle={-15} textAnchor="end" />
-                  <YAxis stroke="#64748b" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '8px' }}
-                    labelStyle={{ color: '#94a3b8' }}
-                  />
-                  <Bar dataKey="count" fill="#3b82f6" radius={[6, 6, 0, 0]}>
-                    {algoData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+          {/* Cryptographic Posture Status */}
+          <Card
+            title="Migration pipeline posture"
+            description="Configuration parameters and active cryptographic boundary policies."
+            action={<StatusBadge status="SECURE" size="sm" />}
+          >
+            <div className="space-y-3 mt-1">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#101124] border border-slate-200 dark:border-slate-800">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Legacy MD5 deprecation
+                </span>
+                <StatusBadge status="BROKEN" size="sm" />
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#101124] border border-slate-200 dark:border-slate-800">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Standard integrity hash
+                </span>
+                <span className="font-mono text-xs text-slate-900 dark:text-amber-400 bg-white dark:bg-[#16172e] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 font-bold shadow-xs">
+                  SHA3-256 (Keccak)
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#101124] border border-slate-200 dark:border-slate-800">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Authenticated transport
+                </span>
+                <span className="font-mono text-xs text-slate-900 dark:text-amber-400 bg-white dark:bg-[#16172e] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 font-bold shadow-xs">
+                  HMAC-SHA3-256
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#101124] border border-slate-200 dark:border-slate-800">
+                <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Canonicalization profile
+                </span>
+                <span className="font-mono text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-[#16172e] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 font-bold shadow-xs">
+                  IETF RFC 8785 (JCS)
+                </span>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        {/* Recent Security Audit Events Table */}
+        <Card
+          title="Recent security audit events"
+          description="Persistent SQLite journal records from charging stations and verification checks."
+        >
+          {stats?.recent_security_events && stats.recent_security_events.length > 0 ? (
+            <div className="overflow-x-auto -mx-5 sm:-mx-6">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs font-bold uppercase text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-[#101124]">
+                  <tr>
+                    <th className="py-2.5 px-4">Event type</th>
+                    <th className="py-2.5 px-4">Station ID</th>
+                    <th className="py-2.5 px-4">Algorithm</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4">Details</th>
+                    <th className="py-2.5 px-4 text-right">Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {stats.recent_security_events.map((ev: any) => (
+                    <tr key={ev.id} className="hover:bg-slate-50 dark:hover:bg-[#101124]/40 transition-colors">
+                      <td className="py-3 px-4 font-bold text-slate-950 dark:text-white">
+                        {ev.event_type}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-900 dark:text-amber-400 font-bold">
+                        {ev.station_id || 'CSMS-CORE'}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-700 dark:text-slate-300 font-semibold">
+                        {ev.algorithm || '—'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusBadge status={ev.status} size="sm" />
+                      </td>
+                      <td className="py-3 px-4 max-w-xs truncate text-xs text-slate-700 dark:text-slate-300 font-medium">
+                        {ev.details}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-mono text-slate-600 dark:text-slate-400 text-right whitespace-nowrap">
+                        {ev.created_at ? new Date(ev.created_at).toLocaleTimeString() : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : (
-            <div className="h-64 flex items-center justify-center text-slate-500 text-xs font-mono">
-              Execute hash lab or EV simulator tasks to generate telemetry
-            </div>
+            <p className="text-sm text-slate-600 dark:text-slate-400 py-4 text-center font-medium">
+              No security audit events recorded yet.
+            </p>
           )}
-        </div>
-
-        {/* Security Posture Summary Card */}
-        <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-white tracking-wide flex items-center gap-2">
-                <ArrowUpCircle className="w-4 h-4 text-emerald-400" />
-                Migration Pipeline Health
-              </h3>
-              <StatusBadge status="RECOMMENDED" />
-            </div>
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-                <span className="text-slate-300">Legacy MD5 Deprecation</span>
-                <span className="font-mono text-amber-400 font-semibold">Strict Quarantine</span>
-              </div>
-              <div className="flex justify-between items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-                <span className="text-slate-300">Target Algorithm</span>
-                <span className="font-mono text-cyan-400 font-semibold">SHA3-256 (Keccak)</span>
-              </div>
-              <div className="flex justify-between items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-                <span className="text-slate-300">Authenticated Transport</span>
-                <span className="font-mono text-emerald-400 font-semibold">HMAC-SHA3-256</span>
-              </div>
-              <div className="flex justify-between items-center p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-                <span className="text-slate-300">Total Migrated Envelopes</span>
-                <span className="font-mono text-white font-bold">{stats.total_migrations}</span>
-              </div>
-            </div>
-          </div>
-          <div className="mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-slate-500 flex justify-between">
-            <span>Deterministic JSON Canonicalization: RFC 8785</span>
-            <span className="text-cyan-400 font-mono">Active</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Security Audit Events Table */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 shadow-lg">
-        <h3 className="text-sm font-semibold text-white tracking-wide mb-4">
-          Recent Security Audit Timeline
-        </h3>
-        {stats.recent_security_events && stats.recent_security_events.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-800 bg-slate-950/40">
-                <tr>
-                  <th className="py-2.5 px-3">Event Type</th>
-                  <th className="py-2.5 px-3">Station</th>
-                  <th className="py-2.5 px-3">Algorithm</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">Details</th>
-                  <th className="py-2.5 px-3">Timestamp</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60 font-mono text-slate-300">
-                {stats.recent_security_events.map((ev: any) => (
-                  <tr key={ev.id} className="hover:bg-slate-800/40 transition">
-                    <td className="py-2.5 px-3 font-semibold text-white">{ev.event_type}</td>
-                    <td className="py-2.5 px-3 text-cyan-400">{ev.station_id || 'CSMS-CORE'}</td>
-                    <td className="py-2.5 px-3 text-slate-300">{ev.algorithm || '—'}</td>
-                    <td className="py-2.5 px-3">
-                      <StatusBadge status={ev.status} />
-                    </td>
-                    <td className="py-2.5 px-3 max-w-xs truncate text-slate-400">{ev.details}</td>
-                    <td className="py-2.5 px-3 text-slate-500 text-[11px]">
-                      {ev.created_at ? new Date(ev.created_at).toLocaleTimeString() : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-xs text-slate-500 font-mono">No security events logged yet.</p>
-        )}
+        </Card>
       </div>
     </div>
   );

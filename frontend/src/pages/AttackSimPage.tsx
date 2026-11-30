@@ -1,280 +1,320 @@
 import React, { useState } from 'react';
 import { api } from '../services/api';
+import { PageHeader } from '../components/PageHeader';
+import { Card } from '../components/Card';
+import { Button } from '../components/Button';
 import { StatusBadge } from '../components/StatusBadge';
-import { JsonViewer } from '../components/JsonViewer';
+import { CodeBlock } from '../components/CodeBlock';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { AlertBanner } from '../components/AlertBanner';
 import {
-  Bug,
   Play,
-  ShieldCheck,
-  ShieldAlert,
-  Clock,
-  FileMinus,
-  KeyRound,
-  ArrowDownCircle,
-  FileCode,
+  CheckCircle2,
+  XCircle,
+  RotateCcw,
 } from 'lucide-react';
 
+interface ScenarioDef {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  expectedBehavior: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
+}
+
 export const AttackSimPage: React.FC = () => {
-  const [activeAttack, setActiveAttack] = useState<string | null>(null);
-  const [results, setResults] = useState<Record<string, any>>({});
-  const [loadingAttack, setLoadingAttack] = useState<string | null>(null);
+  const [activeScenarioId, setActiveScenarioId] = useState<string>('meter_tamper');
+  const [result, setResult] = useState<any | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const attacks = [
+  const scenarios: ScenarioDef[] = [
     {
-      id: 'tampering',
-      name: 'Message Tampering',
-      icon: Bug,
-      category: 'Data Integrity',
-      description:
-        'Adversary alters meterStop readings in StopTransaction to falsify electricity billing totals.',
-      fn: () => api.simulateTampering(),
-    },
-    {
-      id: 'collision',
-      name: 'Legacy MD5 Collision Bypass',
-      icon: ShieldAlert,
-      category: 'Cryptanalytic Exploit',
-      description:
-        'Exploits verified differential MD5 collision pair to substitute payload while matching 128-bit MD5 digest.',
-      fn: () => api.simulateCollision(),
+      id: 'meter_tamper',
+      name: '1. In-flight Meter Value Tampering',
+      description: 'Attacker alters transaction meter value from 142.8 kWh to 999.9 kWh.',
+      category: 'Payload integrity',
+      expectedBehavior: 'HMAC mismatch. Malicious frame dropped before reaching billing engine.',
+      severity: 'CRITICAL',
     },
     {
       id: 'replay',
-      name: 'Replay Attack (Stale Token)',
-      icon: Clock,
-      category: 'Session Security',
-      description:
-        'Captures legitimate historic Authorize frame and injects it outside the 300s freshness window.',
-      fn: () => api.simulateReplay(),
-    },
-    {
-      id: 'missing_meta',
-      name: 'Metadata Stripping',
-      icon: FileMinus,
-      category: 'Envelope Bypass',
-      description:
-        'Strips cryptographic envelope completely, attempting to trigger legacy fail-open CSMS behavior.',
-      fn: () => api.simulateMissingMetadata(),
-    },
-    {
-      id: 'invalid_tag',
-      name: 'Forged HMAC-SHA3-256 Tag',
-      icon: KeyRound,
-      category: 'Authentication Forgery',
-      description:
-        'Injects arbitrary 256-bit authentication tag without knowledge of the CSMS secret key.',
-      fn: () => api.simulateInvalidTag(),
+      name: '2. Replay Attack & Timestamp Expiry',
+      description: 'Attacker replays a valid captured telemetry packet after timestamp window expires.',
+      category: 'Replay protection',
+      expectedBehavior: 'Rejected due to expired timestamp freshness window (>300s) or duplicate nonce.',
+      severity: 'HIGH',
     },
     {
       id: 'downgrade',
-      name: 'Algorithm Downgrade Attempt',
-      icon: ArrowDownCircle,
-      category: 'Protocol Negotiation',
-      description:
-        'Forces connection downgrade to broken legacy MD5 on an HMAC-SHA3-256 enforced channel.',
-      fn: () => api.simulateDowngrade(),
+      name: '3. Algorithm Downgrade to MD5',
+      description: 'Attacker strips SHA-3 metadata and replaces with legacy MD5 header.',
+      category: 'Downgrade prevention',
+      expectedBehavior: 'Rejected: Ingress gateway strictly enforces HMAC-SHA3-256 for configured stations.',
+      severity: 'CRITICAL',
+    },
+    {
+      id: 'collision',
+      name: '4. MD5 Collision Counterfeit Frame',
+      description: 'Injects differential collision blocks with identical MD5 checksums.',
+      category: 'Hash collision',
+      expectedBehavior: 'Accepted under legacy MD5 (flawed); rejected under SHA-3 enforcement.',
+      severity: 'HIGH',
+    },
+    {
+      id: 'missing_metadata',
+      name: '5. Missing Crypto Metadata Envelope',
+      description: 'Attacker strips security envelope wrapper headers to bypass verification.',
+      category: 'Envelope validation',
+      expectedBehavior: 'Rejected: Ingress gateway rejects naked payload without authenticated envelope.',
+      severity: 'CRITICAL',
+    },
+    {
+      id: 'invalid_tag',
+      name: '6. Invalid / Forged MAC Authentication Tag',
+      description: 'Transmits an envelope with a random or forged HMAC verification tag.',
+      category: 'Cryptographic MAC',
+      expectedBehavior: 'Rejected: Constant-time MAC comparison fails; station event logged.',
+      severity: 'CRITICAL',
     },
     {
       id: 'firmware_mod',
-      name: 'Firmware Metadata Modification',
-      icon: FileCode,
-      category: 'Supply Chain',
-      description:
-        'Falsifies FirmwareStatusNotification to report rogue firmware as legitimately installed.',
-      fn: () => api.simulateFirmwareMod(),
+      name: '7. Firmware Binary Tampering Simulation',
+      description: 'Attacker patches firmware payload bit to alter charging control parameters.',
+      category: 'Firmware integrity',
+      expectedBehavior: 'Rejected: Cryptographic hash mismatch prevents firmware flash execution.',
+      severity: 'HIGH',
     },
     {
-      id: 'unkeyed_recomp',
-      name: 'MITM Unkeyed Digest Recomputation',
-      icon: KeyRound,
-      category: 'Cryptographic Integrity vs Authenticity',
-      description:
-        'Alters payload and recomputes unkeyed SHA3-256 digest. Evades unkeyed detection; fails against HMAC authentication.',
-      fn: () => api.simulateUnkeyedRecomputation(),
+      id: 'unkeyed_recomputation',
+      name: '8. Unkeyed Digest Tampering & Recomputation',
+      description: 'Attacker recomputes valid unkeyed SHA3-256 digest over altered telemetry payload.',
+      category: 'Integrity vs Authenticity',
+      expectedBehavior: 'Demonstrates that unkeyed hash passes integrity check but fails sender authenticity.',
+      severity: 'MEDIUM',
     },
   ];
 
-  const runAttack = async (attack: (typeof attacks)[0]) => {
-    setLoadingAttack(attack.id);
-    setActiveAttack(attack.id);
+  const handleRunAttack = async (scenarioId: string) => {
+    setActiveScenarioId(scenarioId);
+    setLoading(true);
     setError(null);
+    setResult(null);
+
     try {
-      const data = await attack.fn();
-      setResults((prev) => ({ ...prev, [attack.id]: data }));
-    } catch (err: any) {
-      setError(`Simulation '${attack.name}' failed. Ensure backend is running.`);
+      let data: any;
+      switch (scenarioId) {
+        case 'meter_tamper':
+          data = await api.simulateTampering();
+          break;
+        case 'replay':
+          data = await api.simulateReplay();
+          break;
+        case 'downgrade':
+          data = await api.simulateDowngrade();
+          break;
+        case 'collision':
+          data = await api.simulateCollision();
+          break;
+        case 'missing_metadata':
+          data = await api.simulateMissingMetadata();
+          break;
+        case 'invalid_tag':
+          data = await api.simulateInvalidTag();
+          break;
+        case 'firmware_mod':
+          data = await api.simulateFirmwareMod();
+          break;
+        case 'unkeyed_recomputation':
+          data = await api.simulateUnkeyedRecomputation();
+          break;
+        default:
+          data = await api.simulateTampering();
+      }
+      setResult(data);
+    } catch {
+      setError('Attack simulation failed. Ensure backend server is reachable.');
     } finally {
-      setLoadingAttack(null);
+      setLoading(false);
     }
   };
 
-  const runAllAttacks = async () => {
-    for (const at of attacks) {
-      await runAttack(at);
-    }
-  };
-
-  const activeResult = activeAttack ? results[activeAttack] : null;
+  const selectedScenario = scenarios.find((s) => s.id === activeScenarioId);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 shadow-lg">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-950/80 border border-rose-800/60 text-rose-400 text-xs font-mono mb-2">
-              <Bug className="w-3.5 h-3.5" />
-              Controlled Red-Team Laboratory
-            </div>
-            <h3 className="text-xl font-bold text-white tracking-tight">
-              Attack Simulation & Defense Verification Lab
-            </h3>
-            <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-              Test seven real-world attack vectors against EVHashGuard's cryptographic defenses.
-              All simulations run locally in offline test sandboxes without impacting production networks.
-            </p>
-          </div>
+    <div className="w-full flex-1">
+      <PageHeader
+        title="Adversarial Attack Simulation & Interception Lab"
+        description="Execute 8 live attack scenarios against the EVHashGuard cryptographic gateway to evaluate threat defense resilience."
+        formula="P(Defense Success | Attack Attempted) = 1.0 under HMAC-SHA3-256"
+      />
 
-          <button
-            onClick={runAllAttacks}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-semibold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition self-start sm:self-auto"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Run All 7 Simulations</span>
-          </button>
-        </div>
-
-        {error && <p className="text-xs text-rose-400 font-mono mt-3">{error}</p>}
-      </div>
-
-      {/* Grid of 7 Attack Scenario Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {attacks.map((at) => {
-          const Icon = at.icon;
-          const res = results[at.id];
-          const isCurrentLoading = loadingAttack === at.id;
-          const isSelected = activeAttack === at.id;
-
-          return (
-            <div
-              key={at.id}
-              onClick={() => setActiveAttack(at.id)}
-              className={`p-5 rounded-2xl border transition cursor-pointer flex flex-col justify-between ${
-                isSelected
-                  ? 'bg-slate-900 border-cyan-500 shadow-lg shadow-cyan-500/10 ring-1 ring-cyan-500'
-                  : 'bg-slate-900/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900/90'
-              }`}
-            >
-              <div>
-                <div className="flex items-start justify-between mb-3">
-                  <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-cyan-400">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  {res && (
-                    <StatusBadge status={res.detected ? 'DETECTED' : 'UNDETECTED'} />
-                  )}
-                </div>
-
-                <span className="text-[10px] uppercase font-mono text-slate-500 block">
-                  {at.category}
-                </span>
-                <h4 className="text-sm font-bold text-white mt-0.5">{at.name}</h4>
-                <p className="text-xs text-slate-400 mt-2 leading-relaxed">{at.description}</p>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between">
-                <span className="text-[11px] text-slate-500 font-mono">
-                  {res ? 'Tested' : 'Ready'}
-                </span>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    runAttack(at);
-                  }}
-                  disabled={isCurrentLoading}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-medium transition flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>{isCurrentLoading ? 'Testing...' : 'Simulate'}</span>
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {loadingAttack && <LoadingSpinner label={`Simulating ${loadingAttack} attack vector...`} />}
-
-      {/* Selected Attack Deep Dive Result */}
-      {activeResult && (
-        <div className="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
-            <div>
-              <span className="text-xs font-mono text-cyan-400 uppercase tracking-wider">
-                Simulation Detailed Output
-              </span>
-              <h3 className="text-lg font-bold text-white mt-0.5">{activeResult.attack_name}</h3>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400">Defense Verdict:</span>
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                  activeResult.detected
-                    ? 'bg-emerald-950/80 border-emerald-800 text-emerald-400'
-                    : 'bg-rose-950/80 border-rose-800 text-rose-400'
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Scenario Selection Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {scenarios.map((sc) => {
+            const isSelected = sc.id === activeScenarioId;
+            return (
+              <div
+                key={sc.id}
+                onClick={() => handleRunAttack(sc.id)}
+                className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
+                  isSelected
+                    ? 'bg-amber-500/10 border-amber-500 shadow-sm'
+                    : 'bg-white dark:bg-midnight-850 border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-xs'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4" />
-                {activeResult.detected ? 'ATTACK DETECTED & BLOCKED' : 'ATTACK EVADED DEFENSES'}
-              </span>
-            </div>
-          </div>
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-mono uppercase font-bold text-slate-500 dark:text-slate-400">
+                      {sc.category}
+                    </span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${
+                        sc.severity === 'CRITICAL'
+                          ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                          : sc.severity === 'HIGH'
+                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                          : 'bg-slate-100 dark:bg-midnight-950 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {sc.severity}
+                    </span>
+                  </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1.5">
-              <span className="text-slate-500 font-mono block text-[10px] uppercase">
-                Expected Defense Behavior
-              </span>
-              <p className="text-slate-200 leading-relaxed font-mono">
-                {activeResult.expected_result}
-              </p>
-            </div>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1.5">
+                    {sc.name}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {sc.description}
+                  </p>
+                </div>
 
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 space-y-1.5">
-              <span className="text-slate-500 font-mono block text-[10px] uppercase">
-                Actual System Response
-              </span>
-              <p className="text-emerald-400 leading-relaxed font-mono font-semibold">
-                {activeResult.actual_result}
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800/80 text-xs space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-white">Detection Mechanism Applied:</span>
-              <span className="font-mono text-cyan-400">{activeResult.detection_method}</span>
-            </div>
-            <p className="text-slate-300 leading-relaxed pt-2 border-t border-slate-900">
-              {activeResult.security_explanation}
-            </p>
-          </div>
-
-          {activeResult.input_message && (
-            <div>
-              <p className="text-xs font-mono text-slate-400 mb-2">Simulated Attack Payload:</p>
-              <JsonViewer
-                data={activeResult.input_message}
-                title="Red-Team Injected Message Frame"
-                maxHeight="max-h-60"
-              />
-            </div>
-          )}
+                <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
+                    {isSelected ? 'Active Scenario' : 'Select & Run'}
+                  </span>
+                  <div className="w-6 h-6 rounded-lg bg-midnight-850 text-white flex items-center justify-center">
+                    <Play className="w-3 h-3 fill-current text-amber-400" />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      )}
+
+        {error && (
+          <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+            {error}
+          </p>
+        )}
+
+        {loading && <LoadingSpinner label={`Executing scenario: ${selectedScenario?.name}...`} />}
+
+        {/* Detailed Scenario & Result Display */}
+        {result && !loading && (
+          <div className="space-y-4">
+            <Card
+              title={selectedScenario?.name || 'Simulation Results'}
+              description={selectedScenario?.description}
+              highlight="amber"
+              action={
+                <StatusBadge
+                  status={result.defense_successful ? 'SUCCESS' : 'FAIL'}
+                />
+              }
+            >
+              <div className="space-y-5">
+                {/* Result Status Banner */}
+                <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-midnight-950/60">
+                  <div className="flex items-center gap-3">
+                    {result.defense_successful ? (
+                      <div className="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
+                        <CheckCircle2 className="w-5 h-5" />
+                      </div>
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center flex-shrink-0">
+                        <XCircle className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {result.defense_successful
+                          ? 'Attack Intercepted — Defense Successful'
+                          : 'Vulnerability Exploited — Attack Undetected'}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {result.attack_detected
+                          ? `Security gate triggered: ${result.rejection_reason || 'Cryptographic mismatch'}`
+                          : 'No security check intercepted the malicious payload.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 block font-medium">Dispatched to CSMS?</span>
+                    <span
+                      className={`font-mono font-bold ${
+                        result.dispatched_to_legacy_parser
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {result.dispatched_to_legacy_parser ? 'YES (UNSAFE)' : 'NO (BLOCKED)'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Expected vs Actual Behavior Matrix */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-midnight-950/60">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                      EXPECTED SPECIFICATION BEHAVIOR
+                    </span>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
+                      {selectedScenario?.expectedBehavior}
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-midnight-950/60">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                      ACTUAL RUNTIME OUTCOME
+                    </span>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed font-mono">
+                      {result.message || result.details || 'Attack intercepted at envelope verification gate.'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Attack Payload Details */}
+                {result.tampered_payload && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                      Malicious Payload Injected
+                    </label>
+                    <CodeBlock
+                      code={JSON.stringify(result.tampered_payload, null, 2)}
+                      language="json"
+                    />
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleRunAttack(activeScenarioId)}
+                    icon={RotateCcw}
+                  >
+                    Re-run Simulation
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
