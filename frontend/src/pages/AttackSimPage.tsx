@@ -244,9 +244,9 @@ export const AttackSimPage: React.FC = () => {
                           ? 'Attack Intercepted — Defense Successful'
                           : 'Vulnerability Exploited — Attack Undetected'}
                       </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
                         {result.attack_detected
-                          ? `Security gate triggered: ${result.rejection_reason || 'Cryptographic mismatch'}`
+                          ? `Security gate triggered: ${result.rejection_reason || result.detection_method || 'Cryptographic mismatch'}`
                           : 'No security check intercepted the malicious payload.'}
                       </p>
                     </div>
@@ -256,15 +256,25 @@ export const AttackSimPage: React.FC = () => {
                     <span className="text-slate-500 dark:text-slate-400 block font-medium">Dispatched to CSMS?</span>
                     <span
                       className={`font-mono font-bold ${
-                        result.dispatched_to_legacy_parser
+                        result.dispatched_to_legacy_parser || !result.defense_successful
                           ? 'text-rose-600 dark:text-rose-400'
                           : 'text-emerald-600 dark:text-emerald-400'
                       }`}
                     >
-                      {result.dispatched_to_legacy_parser ? 'YES (UNSAFE)' : 'NO (BLOCKED)'}
+                      {result.dispatched_to_legacy_parser || !result.defense_successful ? 'YES (UNSAFE)' : 'NO (BLOCKED)'}
                     </span>
                   </div>
                 </div>
+
+                {/* Defense Explanation if available */}
+                {result.security_explanation && (
+                  <div className="p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/5 text-xs text-slate-800 dark:text-amber-200/90 font-medium leading-relaxed">
+                    <strong className="text-amber-600 dark:text-amber-400 block mb-1 font-bold">
+                      Defense Mechanism:
+                    </strong>
+                    {result.security_explanation}
+                  </div>
+                )}
 
                 {/* Expected vs Actual Behavior Matrix */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -273,7 +283,7 @@ export const AttackSimPage: React.FC = () => {
                       EXPECTED SPECIFICATION BEHAVIOR
                     </span>
                     <p className="text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
-                      {selectedScenario?.expectedBehavior}
+                      {selectedScenario?.expectedBehavior || result.expected_result}
                     </p>
                   </div>
 
@@ -282,19 +292,46 @@ export const AttackSimPage: React.FC = () => {
                       ACTUAL RUNTIME OUTCOME
                     </span>
                     <p className="text-slate-800 dark:text-slate-200 leading-relaxed font-mono">
-                      {result.message || result.details || 'Attack intercepted at envelope verification gate.'}
+                      {typeof (result.actual_result || result.message) === 'string'
+                        ? (result.actual_result || result.message)
+                        : typeof result.details === 'string'
+                        ? result.details
+                        : 'Attack intercepted at envelope verification gate.'}
                     </p>
                   </div>
                 </div>
 
+                {/* Cryptographic Trace Details (Safe Object Rendering) */}
+                {result.details && typeof result.details === 'object' && result.details.computed_digest && (
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-midnight-950/60 space-y-2">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                      CRYPTOGRAPHIC DIGEST VERIFICATION TRACE
+                    </span>
+                    <div className="font-mono text-xs space-y-1.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 p-2 rounded bg-white dark:bg-midnight-900 border border-slate-200 dark:border-slate-800">
+                        <span className="text-slate-500 font-semibold">Computed Digest:</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold break-all">
+                          {result.details.computed_digest}
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 p-2 rounded bg-white dark:bg-midnight-900 border border-slate-200 dark:border-slate-800">
+                        <span className="text-slate-500 font-semibold">Provided / Forged:</span>
+                        <span className="text-rose-600 dark:text-rose-400 font-bold break-all">
+                          {result.details.provided_digest}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Attack Payload Details */}
-                {result.tampered_payload && (
+                {(result.input_message || result.tampered_payload) && (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                       Malicious Payload Injected
                     </label>
                     <CodeBlock
-                      code={JSON.stringify(result.tampered_payload, null, 2)}
+                      code={JSON.stringify(result.input_message || result.tampered_payload, null, 2)}
                       language="json"
                     />
                   </div>
